@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VIANA EnergyTwin · Prototipe Dashboard 3D Digital Twin</title>
+<meta name="description" content="Prototipe VIANA EnergyTwin: pemantauan okupansi ruangan dari CCTV (VIANA) dan kendali AC otomatis dalam dashboard 3D Digital Twin. Data simulasi.">
+<style>
+/* Tema gelap dipilih karena ini layar ruang kontrol: silau rendah untuk dipantau lama, dan warna status lebih menonjol. */
+:root{
+  --bg:#0E141C; --panel:#151D28; --panel2:#1B2532; --line:#2A3646; --text:#E6EDF5; --muted:#93A1B3;
+  --brand:#7B4FB8;            /* ungu VIANA (Indismart) - hanya untuk identitas produk & aksi utama */
+  --ok:#2BB673; --eco:#3B82F6; --wait:#F5A524; --waste:#E5484D; --off:#5B6472;
+  --r:8px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.app{display:grid;grid-template-rows:56px 1fr;height:100vh}
+header{display:flex;align-items:center;gap:14px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
+.logo{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.logo b{font-size:17px;letter-spacing:.2px}
+.logo b span{color:#B596E3}
+.logo small{color:var(--muted)}
+.sep{width:1px;height:28px;background:var(--line)}
+.clock{font-size:20px;font-weight:600;min-width:62px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.seg button{background:transparent;border:0;padding:6px 10px;color:var(--muted);min-height:32px}
+.seg button[aria-pressed="true"]{background:var(--panel2);color:var(--text);box-shadow:inset 0 -2px 0 var(--brand)}
+.grow{flex:1}
+.note{color:var(--muted);font-size:12px;white-space:nowrap}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:var(--r);padding:6px 12px;min-height:32px;white-space:nowrap}
+.btn:hover{border-color:#44546a}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+.btn.danger{background:#3a1a1d;border-color:#6b2a30;color:#ffb4b8}
+.btn.small{padding:3px 9px;min-height:28px;font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 430px;min-height:0}
+.stage{position:relative;min-width:0;min-height:0;background:radial-gradient(120% 90% at 50% 40%,#16202d 0%,#0b1017 100%)}
+#three{position:absolute;inset:0}
+#three canvas{display:block}
+.legend{position:absolute;left:14px;top:12px;background:rgba(14,20,28,.86);border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;font-size:12px}
+.legend div{display:flex;align-items:center;gap:7px;margin:2px 0}
+.sw{width:11px;height:11px;border-radius:3px;display:inline-block;flex:none}
+.floors{position:absolute;right:14px;top:12px;display:flex;gap:8px;align-items:center}
+.floors .seg{background:rgba(14,20,28,.86)}
+.simtag{position:absolute;left:14px;bottom:12px;font-size:12px;color:var(--muted);background:rgba(14,20,28,.8);padding:4px 8px;border-radius:6px;border:1px solid var(--line)}
+.fallback{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;color:var(--muted)}
+/* caption mode presentasi */
+.story{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;width:min(760px,calc(100% - 28px));background:#101822;border:1px solid #3a2d52;border-radius:10px;padding:14px 16px;display:none;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.story.on{display:block;z-index:5}
+.simtag:has(+ .story.on){display:none}
+.story h3{margin:0 0 4px;font-size:16px}
+.story p{margin:0;color:#c9d3df}
+.story .row{display:flex;align-items:center;gap:10px;margin-top:10px}
+.story .bar{flex:1;height:4px;background:var(--line);border-radius:4px;overflow:hidden}
+.story .bar i{display:block;height:100%;background:var(--brand);width:0;transition:width .3s}
+/* panel kanan */
+aside{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.kpi{padding:14px 16px 12px;border-bottom:1px solid var(--line)}
+.kpi .hero{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.kpi .hero .big{font-size:30px;font-weight:700;line-height:1.1}
+.kpi .hero .lbl{color:var(--muted);font-size:12px}
+.waste-now{text-align:right}
+.waste-now .big{color:var(--waste)}
+.waste-now.zero .big{color:var(--ok)}
+.kgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.kgrid div{background:var(--panel2);border-radius:6px;padding:7px 9px}
+.kgrid b{display:block;font-size:15px}
+.kgrid span{color:var(--muted);font-size:11.5px}
+.flash{animation:flash 1.2s ease-out 1}
+@keyframes flash{0%{background:#2b3f2f}100%{background:var(--panel2)}}
+.tabs{display:flex;border-bottom:1px solid var(--line);padding:0 8px}
+.tabs button{background:none;border:0;padding:10px 10px;color:var(--muted);border-bottom:2px solid transparent;position:relative}
+.tabs button[aria-selected="true"]{color:var(--text);border-bottom-color:var(--brand)}
+.badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--waste);color:#fff;font-size:11px;line-height:18px;text-align:center;margin-left:4px}
+.badge:empty{display:none}
+.pane{flex:1;overflow:auto;padding:14px 16px;display:none}
+.pane.on{display:block}
+.pane::-webkit-scrollbar{width:8px}.pane::-webkit-scrollbar-thumb{background:#2a3646;border-radius:8px}
+h4{margin:0 0 8px;font-size:13px;color:var(--muted);font-weight:600}
+.chips{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin-bottom:14px}
+.chip{border:1px solid var(--line);background:var(--panel2);border-radius:6px;padding:5px 0;font-size:12px;text-align:center;position:relative}
+.chip i{position:absolute;left:4px;top:4px;width:7px;height:7px;border-radius:2px}
+.chip[aria-pressed="true"]{border-color:#fff}
+.flr{font-size:11px;color:var(--muted);margin:2px 0 3px}
+.room-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}
+.room-head h2{margin:0;font-size:18px}
+.room-head .sub{color:var(--muted);font-size:12.5px}
+.pill{font-size:12px;padding:3px 8px;border-radius:6px;font-weight:600;white-space:nowrap}
+.cctv{position:relative;border-radius:6px;overflow:hidden;border:1px solid var(--line);background:#000}
+.cctv canvas{display:block;width:100%;height:auto}
+.privacy{font-size:11.5px;color:var(--muted);margin:5px 0 10px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.facts div{background:var(--panel2);border-radius:6px;padding:8px 10px}
+.facts span{display:block;color:var(--muted);font-size:11.5px}
+.facts b{font-size:16px}
+.ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sp{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.sp button{background:var(--panel2);border:0;width:34px;height:32px;font-size:16px}
+.sp b{padding:0 10px;min-width:62px;text-align:center}
+.hold{font-size:12px;color:var(--wait);margin-top:6px;min-height:16px}
+.alert{border:1px solid var(--line);border-left:3px solid var(--off);background:var(--panel2);border-radius:6px;padding:9px 10px;margin-bottom:8px}
+.alert.pending{border-left-color:var(--waste)}
+.alert.done{border-left-color:var(--ok);opacity:.82}
+.alert .t{font-size:12px;color:var(--muted)}
+.alert .acts{display:flex;gap:6px;margin-top:7px}
+.empty{color:var(--muted);font-size:13px;padding:8px 0}
+.log{font:12px/1.5 Consolas,"Cascadia Mono",monospace;white-space:pre-wrap;word-break:break-word}
+.log div{padding:3px 0;border-bottom:1px dashed #243041}
+.log .S{color:#9cc3ff}.log .U{color:#d1b8f5}.log .A{color:#8fe0b4}
+.flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:6px;align-items:center;margin-bottom:12px;font-size:12px;text-align:center}
+.flow div{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px 4px}
+.flow div.hot{border-color:var(--brand);background:#251c35}
+.flow em{font-style:normal;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--muted);font-weight:600}
+td.r,th.r{text-align:right}
+.chartbox{background:var(--panel2);border-radius:6px;padding:8px;margin-bottom:12px}
+.assume{font-size:11.5px;color:var(--muted);margin-top:10px}
+/* modal AR */
+.modal{position:fixed;inset:0;background:rgba(5,8,12,.72);display:none;align-items:center;justify-content:center;z-index:20}
+.modal.on{display:flex}
+.phone{width:340px;height:min(680px,92vh);background:#000;border-radius:34px;border:10px solid #222a35;position:relative;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.phone video,.phone canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.phone .top{position:absolute;left:0;right:0;top:0;padding:14px 14px 8px;background:linear-gradient(#000c,#0000);font-size:13px;z-index:2;display:flex;justify-content:space-between;align-items:center}
+.phone .bottom{position:absolute;left:0;right:0;bottom:0;padding:10px 12px 16px;background:linear-gradient(#0000,#000d);z-index:2;display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.modal .close{position:absolute;top:16px;right:16px}
+.about{max-width:560px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;max-height:88vh;overflow:auto}
+.about h2{margin-top:0;font-size:18px}
+.about li{margin:4px 0}
+@media (max-width:1100px){main{grid-template-columns:minmax(0,1fr) 360px}.note{display:none}.chips{grid-template-columns:repeat(6,1fr)}}
+@media (max-width:820px){
+  html,body{overflow:auto}
+  .app{height:auto;grid-template-rows:auto auto}
+  header{flex-wrap:wrap;padding:8px 12px;gap:8px}
+  .sep,.hide-sm{display:none}
+  main{grid-template-columns:1fr}
+  .stage{height:58vh}
+  aside{border-left:0;border-top:1px solid var(--line)}
+  .pane{max-height:none;overflow:visible}
+  .legend{font-size:11px}
+  .floors{top:auto;bottom:10px;right:10px;left:10px;justify-content:flex-end;flex-wrap:wrap}
+  .simtag{display:none}
+  .story{bottom:56px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="logo"><b>VIANA <span>EnergyTwin</span></b><small class="hide-sm">Gedung Kuliah A · simulasi</small></div>
+  <div class="sep"></div>
+  <div class="clock num" id="clock" aria-live="off">07:00</div>
+  <div class="seg" role="group" aria-label="Kecepatan simulasi" id="speedSeg">
+    <button data-speed="0" aria-pressed="false" title="Jeda (P)">Jeda</button>
+    <button data-speed="1" aria-pressed="true" title="1 menit simulasi per detik">1×</button>
+    <button data-speed="5" aria-pressed="false">5×</button>
+    <button data-speed="20" aria-pressed="false">20×</button>
+  </div>
+  <div class="seg" role="group" aria-label="Mode kendali AC" id="modeSeg">
+    <button data-mode="auto" aria-pressed="true" title="AC dimatikan otomatis setelah ruang kosong 15 menit">Otomatis</button>
+    <button data-mode="confirm" aria-pressed="false" title="Sistem meminta persetujuan operator">Konfirmasi operator</button>
+  </div>
+  <div class="grow"></div>
+  <span class="note">Data simulasi untuk demonstrasi</span>
+  <button class="btn" id="btnAR">Mode AR (HP)</button>
+  <button class="btn" id="btnAbout">Tentang</button>
+  <button class="btn primary" id="btnStory">Mulai demo pitch</button>
+</header>
+<main>
+  <section class="stage" aria-label="Model 3D gedung">
+    <div id="three"></div>
+    <div class="fallback" id="fallback">Tampilan 3D tidak bisa dimuat di browser ini (WebGL tidak tersedia). Semua data dan kontrol tetap bisa dipakai dari panel kanan.</div>
+    <div class="legend" aria-label="Arti warna ruangan">
+      <div><i class="sw" style="background:var(--ok)"></i>Ada orang, AC menyala</div>
+      <div><i class="sw" style="background:var(--eco)"></i>Ada orang, mode hemat (26 °C)</div>
+      <div><i class="sw" style="background:var(--wait)"></i>Kosong, masa tunggu 15 menit</div>
+      <div><i class="sw" style="background:var(--waste)"></i>Kosong, AC masih menyala</div>
+      <div><i class="sw" style="background:var(--off)"></i>AC mati</div>
+    </div>
+    <div class="floors">
+      <div class="seg" role="group" aria-label="Pilih lantai" id="floorSeg">
+        <button data-floor="0" aria-pressed="true">Semua</button>
+        <button data-floor="1" aria-pressed="false">Lt 1</button>
+        <button data-floor="2" aria-pressed="false">Lt 2</button>
+        <button data-floor="3" aria-pressed="false">Lt 3</button>
+      </div>
+      <button class="btn small" id="btnHome" title="Kembalikan kamera">Reset kamera</button>
+    </div>
+    <div class="simtag">Seret untuk memutar · scroll untuk zoom · klik ruangan untuk detail</div>
+    <div class="story" id="story" role="dialog" aria-live="polite" aria-label="Demo pitch">
+      <h3 id="stTitle"></h3>
+      <p id="stText"></p>
+      <div class="row">
+        <span class="num" id="stStep" style="color:var(--muted);font-size:12px"></span>
+        <div class="bar"><i id="stBar"></i></div>
+        <button class="btn small" id="stExit">Keluar</button>
+        <button class="btn small primary" id="stNext">Lanjut →</button>
+      </div>
+    </div>
+  </section>
+  <aside>
+    <div class="kpi">
+      <div class="hero">
+        <div>
+          <div class="lbl">Penghematan hari ini</div>
+          <div class="big num" id="kRp">Rp0</div>
+        </div>
+        <div class="waste-now" id="wasteBox">
+          <div class="lbl">AC menyala di ruang kosong</div>
+          <div class="big num" id="kWaste">0</div>
+          <div class="lbl" id="kWait" style="font-size:11px;margin-top:2px">melewati masa tunggu 15 mnt</div>
+        </div>
+      </div>
+      <div class="kgrid">
+        <div id="kgKwh"><b class="num" id="kKwh">0 kWh</b><span>energi dihemat</span></div>
+        <div><b class="num" id="kCo2">0 kg</b><span>CO₂ dihindari</span></div>
+        <div><b class="num" id="kPct">0%</b><span>lebih hemat dari tanpa sistem</span></div>
+      </div>
+    </div>
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="room">Ruangan</button>
+      <button role="tab" aria-selected="false" data-tab="alerts">Peringatan<span class="badge" id="alertBadge"></span></button>
+      <button role="tab" aria-selected="false" data-tab="pipe">Alur VIANA</button>
+      <button role="tab" aria-selected="false" data-tab="report">Laporan</button>
+    </div>
+    <div class="pane on" id="pane-room" role="tabpanel">
+      <div id="chips"></div>
+      <div id="roomDetail"></div>
+    </div>
+    <div class="pane" id="pane-alerts" role="tabpanel"><div id="alertList"></div></div>
+    <div class="pane" id="pane-pipe" role="tabpanel">
+      <div class="flow" aria-label="Alur data">
+        <div id="fS"><b>SENSE</b><br><em>CCTV → VIANA</em></div><span>→</span>
+        <div id="fU"><b>UNDERSTAND</b><br><em>Object Count + Rule</em></div><span>→</span>
+        <div id="fA"><b>ACT</b><br><em>MQTT → IR blaster</em></div>
+      </div>
+      <h4>Log kejadian (terbaru di atas)</h4>
+      <div class="log" id="pipeLog"></div>
+    </div>
+    <div class="pane" id="pane-report" role="tabpanel">
+      <h4>Konsumsi AC per jam: tanpa sistem vs dengan EnergyTwin (kWh)</h4>
+      <div class="chartbox"><canvas id="chart" width="380" height="190" aria-label="Grafik kWh per jam"></canvas></div>
+      <h4>6 ruangan dengan penghematan terbesar hari ini</h4>
+      <table><thead><tr><th>Ruang</th><th class="r">kWh hemat</th><th class="r">Rupiah</th><th class="r">AC off otomatis</th></tr></thead><tbody id="topRooms"></tbody></table>
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+        <button class="btn" id="btnCsv">Unduh laporan CSV</button>
+        <button class="btn" id="btnReset">Ulang hari simulasi</button>
+      </div>
+      <p class="assume" id="assume"></p>
+    </div>
+  </aside>
+</main>
+</div>
+
+<div class="modal" id="arModal" role="dialog" aria-modal="true" aria-label="Mode AR">
+  <button class="btn close" id="arClose">Tutup</button>
+  <div class="phone">
+    <video id="arVideo" playsinline muted></video>
+    <canvas id="arCanvas" width="320" height="660"></canvas>
+    <div class="top"><b>VIANA AR</b><span class="num" id="arClock"></span></div>
+    <div class="bottom">
+      <button class="btn small" id="arCam">Pakai kamera HP</button>
+      <button class="btn small" data-arf="1">Lt 1</button>
+      <button class="btn small" data-arf="2">Lt 2</button>
+      <button class="btn small" data-arf="3">Lt 3</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="aboutModal" role="dialog" aria-modal="true" aria-label="Tentang prototipe">
+  <div class="about">
+    <h2>Tentang prototipe ini</h2>
+    <p><b>VIANA EnergyTwin</b> adalah usulan modul perluasan untuk <b>VIANA</b>, platform video analytics AI milik PT Indismart Kreatif Solusi (indismart.co.id/industri-sectors/viana).</p>
+    <ul>
+      <li><b>Sense:</b> CCTV ruangan masuk ke VIANA lewat RTSP/HLS (sudah didukung VIANA).</li>
+      <li><b>Understand:</b> modul Object Count VIANA menghitung orang per ruangan; <i>Energy Rule Engine</i> (usulan) menilai pemborosan.</li>
+      <li><b>Act:</b> selain alert &amp; rekomendasi bawaan VIANA, lapisan <i>Control</i> (usulan) mengirim perintah MQTT ke IR blaster untuk mematikan AC atau menaikkan suhu.</li>
+      <li><b>Visualisasi:</b> dashboard 3D Digital Twin (selaras produk 3D Digital Twin Indismart) + mode AR di HP.</li>
+    </ul>
+    <p><b>Yang disimulasikan di prototipe:</b> jadwal &amp; jumlah penghuni, deteksi orang, suhu, dan perintah ke AC. Tidak ada kamera atau AC sungguhan yang terhubung. Gambar CCTV adalah ilustrasi siluet anonim.</p>
+    <p><b>Asumsi perhitungan:</b> AC 1 PK ≈ 0,8 kW; tiap kenaikan 1 °C setpoint menghemat ±6% daya; tarif P-1/TR Rp1.699,53/kWh (2026); faktor emisi 0,87 kg CO₂/kWh. "Tanpa sistem" = AC dinyalakan saat kelas pertama dan baru dimatikan 30 menit setelah kelas terakhir (sebagian ruangan lupa dimatikan sampai 18:00). Semua asumsi akan divalidasi saat pilot.</p>
+    <p style="margin-bottom:0"><b>Pintasan:</b> P = jeda/lanjut, → atau Spasi = langkah demo berikutnya, Esc = tutup.</p>
+    <div style="text-align:right;margin-top:12px"><button class="btn primary" id="aboutClose">Tutup</button></div>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script>
+"use strict";
+/* ================= KONSTANTA & ASUMSI ================= */
+const TARIF = 1699.53, EF = 0.87, P_AC = 0.8, ECO_STEP = 0.06, GRACE = 15;
+const DAY_START = 7*60, DAY_END = 18*60;
+const COLORS = {ok:0x2BB673, eco:0x3B82F6, wait:0xF5A524, waste:0xE5484D, off:0x5B6472};
+const CSS = {ok:'#2BB673', eco:'#3B82F6', wait:'#F5A524', waste:'#E5484D', off:'#5B6472'};
+const LABEL = {ok:'Ada orang · AC menyala', eco:'Ada orang · mode hemat', wait:'Kosong · masa tunggu', waste:'Kosong · AC boros', off:'AC mati'};
+const $ = s => document.querySelector(s);
+const fmtT = m => String(Math.floor(m/60)).padStart(2,'0') + ':' + String(Math.floor(m%60)).padStart(2,'0');
+const rp = x => 'Rp' + Math.round(x).toLocaleString('id-ID');
+const nf = (x,d=1) => x.toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d});
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* ================= DATA GEDUNG ================= */
+const ROOM_DEF = [
+  ['1.01','Lab Fisika Dasar',30,1,'kuliah'],['1.02','Ruang Kuliah',40,1,'kuliah'],['1.03','Ruang Kuliah',40,1,'kuliah'],
+  ['1.04','Perpustakaan Prodi',25,1,'kantor'],['1.05','Tata Usaha',8,1,'kantor'],['1.06','Lab Komputer',30,1,'kuliah'],
+  ['2.01','Ruang Kuliah',40,1,'kuliah'],['2.02','Ruang Kuliah',40,1,'kuliah'],['2.03','Ruang Kuliah',50,1,'kuliah'],
+  ['2.04','Ruang Dosen',12,1,'kantor'],['2.05','Ruang Rapat',16,1,'rapat'],['2.06','Ruang Seminar',60,2,'kuliah'],
+  ['3.01','Aula Mini',80,2,'rapat'],['3.02','Rapat Pimpinan',12,1,'rapat'],['3.03','Lab Riset',15,1,'kantor'],
+  ['3.04','Ruang Kuliah',40,1,'kuliah'],['3.05','Ruang Kuliah',40,1,'kuliah'],['3.06','Studio Media',20,1,'kantor'],
+];
+const SLOTS = [[420,570],[580,730],[780,930],[940,1020]];
+let S; // state tunggal: semua tampilan membaca dari sini
+
+function buildDay(seed){
+  const R = rng(seed);
+  const rooms = ROOM_DEF.map(([id,name,cap,nAC,kind],i) => {
+    const floor = +id[0], idx = +id.slice(2)-1;
+    const sessions = [];
+    if (kind === 'kuliah'){
+      SLOTS.forEach(([a,b]) => { if (R() < 0.72){
+        const n = Math.round(cap*(0.45 + R()*0.45));
+        const early = R() < 0.45 ? Math.round(15 + R()*35) : 0;
+        sessions.push({a, b, end:b-early, n});
+      }});
+    } else if (kind === 'kantor'){
+      const n = Math.max(2, Math.round(cap*(0.4+R()*0.4)));
+      sessions.push({a:480, b:720, end:720 - Math.round(R()*20), n});
+      sessions.push({a:780, b:960, end:960 - Math.round(R()*60), n:Math.max(1,Math.round(n*0.8))});
+    } else {
+      const k = 1 + (R() < 0.6 ? 1 : 0);
+      for (let j=0;j<k;j++){ const a = 480 + Math.round(R()*7)*60 + (j*120); const dur = 60 + Math.round(R()*2)*30;
+        sessions.push({a, b:a+dur, end:a+dur - (R()<0.5?Math.round(R()*25):0), n:Math.round(cap*(0.4+R()*0.5))}); }
+    }
+    sessions.sort((x,y)=>x.a-y.a);
+    const first = sessions.length ? sessions[0].a - 10 : null;
+    const last = sessions.length ? Math.max(...sessions.map(s=>s.b)) : null;
+    const forget = R() < 0.3;
+    const baseOff = last == null ? null : (forget ? DAY_END : Math.min(DAY_END, last + 30));
+    return {id,name,cap,nAC,kind,floor,idx,sessions,baseOn:first,baseOff,
+      occ:0, ac:false, sp:24, temp:29.5, emptySince:null, manualUntil:null, force:null,
+      kwh:0, base:0, offs:0, pendingAlert:null, statusKey:'off', lastLogged:-1};
+  });
+  return rooms;
+}
+function occAt(r, t){
+  if (r.force != null) return r.force;
+  for (const s of r.sessions){
+    if (t < s.a || t >= s.end) continue;
+    const h = Math.sin((t+r.idx*13+r.floor*7)*12.9898)*43758.5453; const noise = (h - Math.floor(h)) - 0.5;
+    if (t < s.a+8) return Math.max(1, Math.round(s.n*(t-s.a+1)/8));
+    if (t >= s.end-5) return Math.max(0, Math.round(s.n*(s.end-t)/6));
+    return Math.max(1, Math.round(s.n + noise*Math.max(2, s.n*0.12)));
+  }
+  return 0;
+}
+function resetState(){
+  S = {t: DAY_START, speed: 1, mode: 'auto', rooms: buildDay(20261202), sel: null, floor: 0,
+       alerts: [], log: [], hourly: {}, story: -1, acc: 0, alertSeq: 0, flowHot:null};
+  for (let h=7; h<18; h++) S.hourly[h] = {base:0, act:0};
+  S.rooms.forEach(r => stepRoom(r, S.t, true));
+  S.sel = S.rooms.find(r => r.id === '2.03');
+}
+
+/* ================= SIMULASI & RULE ENGINE ================= */
+function powerOf(r){ return r.ac ? P_AC*r.nAC*Math.max(0.5, 1 - ECO_STEP*(r.sp-24)) : 0; }
+function statusOf(r){
+  if (!r.ac) return 'off';
+  if (r.occ > 0) return r.sp >= 26 ? 'eco' : 'ok';
+  return (S.t - (r.emptySince ?? S.t)) >= GRACE ? 'waste' : 'wait';
+}
+function pushLog(kind, room, msg){
+  S.log.unshift({t:S.t, kind, room, msg});
+  if (S.log.length > 160) S.log.length = 160;
+  S.flowHot = kind; S.flowHotUntil = performance.now() + 900;
+  dirty.log = true;
+}
+function sendCmd(r, cmd, reason){
+  pushLog('A', r.id, `mqtt publish viana/gedung-a/${r.id}/ac  {"cmd":"${cmd}"}  · ${reason}`);
+}
+function setAC(r, on, reason, byRule){
+  if (r.ac === on) return;
+  r.ac = on;
+  sendCmd(r, on ? 'ON' : 'OFF', reason);
+  if (!on && byRule) r.offs++;
+  dirty.room = true;
+}
+function setSP(r, sp, reason){
+  if (r.sp === sp) return;
+  r.sp = sp; sendCmd(r, 'SET '+sp+'C', reason); dirty.room = true;
+}
+function raiseAlert(r, kind, msg){
+  const a = {id: ++S.alertSeq, room: r.id, t: S.t, kind, msg, state: kind === 'pending' ? 'pending' : 'done'};
+  S.alerts.unshift(a); if (S.alerts.length > 60) S.alerts.length = 60;
+  if (kind === 'pending') r.pendingAlert = a.id;
+  dirty.alerts = true;
+  return a;
+}
+function stepRoom(r, t, init){
+  const prev = r.occ;
+  r.occ = occAt(r, t);
+  if (r.occ !== prev && (r.occ === 0 || prev === 0 || Math.abs(r.occ-prev) >= 3)){
+    pushLog('S', r.id, `cam-${r.id} rtsp · Object Count = ${r.occ} orang (sebelumnya ${prev})`);
+    dirty.room = true;
+  }
+  // baseline: perilaku tanpa sistem
+  const baseOn = r.baseOn != null && t >= r.baseOn && t < r.baseOff;
+  const h = Math.floor(t/60);
+  if (!init){
+    const pb = baseOn ? P_AC*r.nAC : 0, pa = powerOf(r);
+    r.base += pb/60; r.kwh += pa/60;
+    if (S.hourly[h]){ S.hourly[h].base += pb/60; S.hourly[h].act += pa/60; }
+  }
+  // Energy Rule Engine
+  const manual = r.manualUntil != null && t < r.manualUntil;
+  if (r.occ > 0){
+    r.emptySince = null;
+    if (r.pendingAlert){ resolveAlert(r.pendingAlert, 'Batal otomatis: penghuni kembali terdeteksi'); }
+    if (!r.ac && !manual){ pushLog('U', r.id, `rule: ${r.occ} orang terdeteksi → AC dinyalakan`); setAC(r, true, 'penghuni terdeteksi'); }
+    const want = r.occ/r.cap < 0.3 ? 26 : 24;
+    if (r.ac && !manual && r.sp !== want){ pushLog('U', r.id, `rule: okupansi ${Math.round(r.occ/r.cap*100)}% → setpoint ${want} °C`); setSP(r, want, 'sesuai okupansi'); }
+  } else {
+    if (r.emptySince == null) r.emptySince = t;
+    const emptyFor = t - r.emptySince;
+    if (r.ac && !manual && emptyFor >= GRACE && !r.pendingAlert){
+      if (S.mode === 'auto'){
+        pushLog('U', r.id, `rule: ruang kosong ${emptyFor} menit (> ${GRACE}) → matikan AC`);
+        setAC(r, false, 'ruang kosong', true);
+        raiseAlert(r, 'info', `AC R ${r.id} dimatikan otomatis setelah ruang kosong ${emptyFor} menit.`);
+      } else {
+        pushLog('U', r.id, `rule: ruang kosong ${emptyFor} menit → minta konfirmasi operator`);
+        raiseAlert(r, 'pending', `R ${r.id} ${r.name} kosong ${emptyFor} menit, AC masih menyala.`);
+      }
+    }
+  }
+  // suhu ruangan (model sederhana)
+  const target = r.ac ? r.sp + Math.min(2, r.occ/r.cap*2.5) : 30 + Math.min(1.5, r.occ/r.cap*2);
+  r.temp += (target - r.temp) * 0.08;
+  const st = statusOf(r);
+  if (st !== r.statusKey){ r.statusKey = st; dirty.room = true; mark3D(r); }
+}
+function resolveAlert(id, note){
+  const a = S.alerts.find(x => x.id === id); if (!a) return;
+  a.state = 'done'; a.note = note;
+  const r = S.rooms.find(x => x.id === a.room); if (r && r.pendingAlert === id) r.pendingAlert = null;
+  dirty.alerts = true;
+}
+function operatorAct(id, action){
+  const a = S.alerts.find(x => x.id === id); if (!a) return;
+  const r = S.rooms.find(x => x.id === a.room);
+  if (action === 'off'){ pushLog('U', r.id, 'operator menyetujui: matikan AC'); setAC(r, false, 'disetujui operator', true); resolveAlert(id, `Dimatikan oleh operator pukul ${fmtT(S.t)}`); }
+  else { r.manualUntil = S.t + 30; pushLog('U', r.id, 'operator menunda 30 menit'); resolveAlert(id, 'Ditunda 30 menit oleh operator'); }
+  mark3D(r); renderAll();
+}
+function tick(){
+  if (S.t >= DAY_END){ S.speed = 0; syncSpeed(); return; }
+  S.t += 1;
+  S.rooms.forEach(r => stepRoom(r, S.t));
+  dirty.kpi = true;
+}
+
+/* ================= RINGKASAN ================= */
+function totals(){
+  let base=0, act=0, waste=0;
+  S.rooms.forEach(r => { base += r.base; act += r.kwh; if (r.statusKey === 'waste') waste++; });
+  const saved = Math.max(0, base - act);
+  return {base, act, saved, rp: saved*TARIF, co2: saved*EF, pct: base > 0 ? saved/base*100 : 0, waste};
+}
+
+/* ================= 3D ================= */
+let renderer, scene, camera, controls, raycaster, pointer, roomObjs = {}, has3D = false, camTween = null;
+const RW = 8, RD = 6, COR = 3, FH = 3.6;
+function roomPos(r){
+  const col = r.idx % 3, row = Math.floor(r.idx/3);
+  const x = (col-1)*(RW+0.25);
+  const z = row === 0 ? -(COR/2 + RD/2) : (COR/2 + RD/2);
+  return new THREE.Vector3(x, (r.floor-1)*FH, z);
+}
+function makeLabel(){
+  const c = document.createElement('canvas'); c.width = 256; c.height = 88;
+  const tex = new THREE.CanvasTexture(c); tex.minFilter = THREE.LinearFilter;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map: tex, depthTest: false, transparent: true}));
+  sp.scale.set(3.6, 1.24, 1); sp.renderOrder = 10;
+  return {sp, c, tex};
+}
+function drawLabel(o, r){
+  const g = o.lab.c.getContext('2d'); g.clearRect(0,0,256,88);
+  g.fillStyle = 'rgba(12,17,24,.88)'; roundRect(g, 4, 6, 248, 76, 12); g.fill();
+  g.fillStyle = CSS[r.statusKey]; roundRect(g, 4, 6, 12, 76, 6); g.fill();
+  g.fillStyle = '#E6EDF5'; g.font = 'bold 30px Segoe UI, Arial'; g.fillText('R ' + r.id, 26, 40);
+  g.fillStyle = '#AAB6C5'; g.font = '24px Segoe UI, Arial';
+  g.fillText(r.occ + ' org · ' + (r.ac ? r.sp + '°C' : 'AC off'), 26, 70);
+  o.lab.tex.needsUpdate = true;
+}
+function roundRect(g,x,y,w,h,rd){g.beginPath();g.moveTo(x+rd,y);g.arcTo(x+w,y,x+w,y+h,rd);g.arcTo(x+w,y+h,x,y+h,rd);g.arcTo(x,y+h,x,y,rd);g.arcTo(x,y,x+w,y,rd);g.closePath();}
+function init3D(){
+  if (!window.THREE || !THREE.OrbitControls) throw new Error('three missing');
+  const host = $('#three');
+  renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  host.appendChild(renderer.domElement);
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(42, 1, 0.5, 400);
+  controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = 0.08;
+  controls.maxPolarAngle = Math.PI*0.48; controls.minDistance = 8; controls.maxDistance = 90;
+  scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x1a1f28, 0.85));
+  const d = new THREE.DirectionalLight(0xffffff, 0.55); d.position.set(20, 40, 25); scene.add(d);
+  // tapak & lingkungan
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), new THREE.MeshStandardMaterial({color: 0x121a24, roughness: 1}));
+  ground.rotation.x = -Math.PI/2; ground.position.y = -0.31; scene.add(ground);
+  const site = new THREE.Mesh(new THREE.BoxGeometry(3*RW+6, 0.3, 2*RD+COR+6), new THREE.MeshStandardMaterial({color: 0x1d2733}));
+  site.position.y = -0.16; scene.add(site);
+  for (let f=1; f<=3; f++){
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(3*RW+1.2, 0.18, 2*RD+COR+0.6), new THREE.MeshStandardMaterial({color: 0x2a3544, transparent: true, opacity: 0.95}));
+    slab.position.set(0, (f-1)*FH - 0.05, 0); slab.userData.floor = f; scene.add(slab);
+    const cor = new THREE.Mesh(new THREE.BoxGeometry(3*RW+0.6, 0.02, COR-0.2), new THREE.MeshStandardMaterial({color: 0x364457, transparent: true, opacity: 0.95}));
+    cor.position.set(0, (f-1)*FH + 0.06, 0); cor.userData.floor = f; scene.add(cor);
+    roomObjs['slab'+f] = [slab, cor];
+  }
+  const bodyG = new THREE.CylinderGeometry(0.16, 0.2, 0.8, 8), headG = new THREE.SphereGeometry(0.15, 10, 8);
+  const pMat = new THREE.MeshStandardMaterial({color: 0xE9EEF5, roughness: 0.7});
+  S.rooms.forEach(r => {
+    const p = roomPos(r), grp = new THREE.Group(); grp.position.copy(p);
+    const mat = new THREE.MeshStandardMaterial({color: COLORS.off, transparent: true, opacity: 0.32, emissive: COLORS.off, emissiveIntensity: 0.15, depthWrite: false});
+    const box = new THREE.Mesh(new THREE.BoxGeometry(RW-0.15, FH-0.35, RD-0.15), mat);
+    box.position.y = (FH-0.35)/2 + 0.08; box.userData.room = r.id; grp.add(box);
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({color: COLORS.off, transparent: true, opacity: 0.9}));
+    edges.position.copy(box.position); grp.add(edges);
+    const floorPlate = new THREE.Mesh(new THREE.PlaneGeometry(RW-0.3, RD-0.3), new THREE.MeshStandardMaterial({color: COLORS.off, transparent: true, opacity: 0.55}));
+    floorPlate.rotation.x = -Math.PI/2; floorPlate.position.y = 0.1; grp.add(floorPlate);
+    // unit AC di dinding belakang
+    const back = p.z < 0 ? -1 : 1;
+    const acs = [];
+    for (let k=0;k<r.nAC;k++){
+      const ac = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.38, 0.28), new THREE.MeshStandardMaterial({color: 0xdfe5ec}));
+      ac.position.set((r.nAC===2 ? (k?1.8:-1.8) : 0), FH-0.75, back*(RD/2-0.3)); grp.add(ac);
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.02), new THREE.MeshBasicMaterial({color: 0x333333}));
+      led.position.set(ac.position.x + 0.45, ac.position.y - 0.08, ac.position.z - back*0.15); grp.add(led);
+      acs.push(led);
+    }
+    // orang (maks 9 figur; label menampilkan jumlah sebenarnya)
+    const people = []; const pr = rng(r.floor*100 + r.idx);
+    for (let k=0;k<9;k++){
+      const m = new THREE.Group();
+      const b = new THREE.Mesh(bodyG, pMat); b.position.y = 0.5; m.add(b);
+      const hd = new THREE.Mesh(headG, pMat); hd.position.y = 1.05; m.add(hd);
+      m.position.set((pr()-0.5)*(RW-1.6), 0.1, (pr()-0.5)*(RD-1.6)); m.visible = false; grp.add(m); people.push(m);
+    }
+    const lab = makeLabel(); lab.sp.position.set(0, FH + 0.55, 0); grp.add(lab.sp);
+    scene.add(grp);
+    roomObjs[r.id] = {grp, box, mat, edges, floorPlate, acs, people, lab, shownOcc: -1};
+    mark3D(r);
+  });
+  raycaster = new THREE.Raycaster(); pointer = new THREE.Vector2();
+  let downAt = null;
+  renderer.domElement.addEventListener('pointerdown', e => downAt = [e.clientX, e.clientY]);
+  renderer.domElement.addEventListener('pointerup', e => {
+    if (!downAt || Math.hypot(e.clientX-downAt[0], e.clientY-downAt[1]) > 5) return;
+    const rc = renderer.domElement.getBoundingClientRect();
+    pointer.set(((e.clientX-rc.left)/rc.width)*2-1, -((e.clientY-rc.top)/rc.height)*2+1);
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(S.rooms.filter(r => S.floor===0 || r.floor===S.floor).map(r => roomObjs[r.id].box));
+    if (hits.length) selectRoom(hits[0].object.userData.room, true);
+  });
+  window.addEventListener('resize', resize3D); resize3D();
+  goHome(true);
+  has3D = true;
+}
+const HOME = {pos: [30, 30, 38], tgt: [0, 3.2, 0]};
+function goHome(instant){ tweenCam(HOME.pos, HOME.tgt, instant ? 0 : 1200); }
+function focusRoom(r){
+  const p = roomPos(r); const side = p.z < 0 ? -1 : 1;
+  tweenCam([p.x + 9, p.y + 11, p.z + side*13], [p.x, p.y + 1.4, p.z], 1300);
+}
+function tweenCam(pos, tgt, ms){
+  if (!camera) return;
+  if (!ms || matchMedia('(prefers-reduced-motion: reduce)').matches){ camera.position.set(...pos); controls.target.set(...tgt); controls.update(); camTween = null; return; }
+  camTween = {t0: performance.now(), ms, p0: camera.position.clone(), q0: controls.target.clone(), p1: new THREE.Vector3(...pos), q1: new THREE.Vector3(...tgt)};
+}
+function resize3D(){
+  if (!renderer) return;
+  const host = $('#three'); const w = host.clientWidth, h = host.clientHeight;
+  renderer.setSize(w, h); camera.aspect = w/h;
+  camera.fov = w/h < 1.1 ? 55 : 42; camera.updateProjectionMatrix();
+}
+function mark3D(r){
+  const o = roomObjs[r.id]; if (!o) return;
+  const c = COLORS[r.statusKey];
+  o.mat.color.setHex(c); o.mat.emissive.setHex(c);
+  o.edges.material.color.setHex(S.sel === r ? 0xffffff : c);
+  o.floorPlate.material.color.setHex(c);
+  o.acs.forEach(l => l.material.color.setHex(r.ac ? 0x3cff8f : 0x333333));
+  o.shownOcc = -1;
+}
+function update3D(now){
+  if (!has3D) return;
+  if (camTween){
+    const k = Math.min(1, (now - camTween.t0)/camTween.ms), e = k<.5 ? 4*k*k*k : 1-Math.pow(-2*k+2,3)/2;
+    camera.position.lerpVectors(camTween.p0, camTween.p1, e); controls.target.lerpVectors(camTween.q0, camTween.q1, e);
+    if (k >= 1) camTween = null;
+  }
+  controls.update();
+  const pulse = 0.35 + 0.25*Math.sin(now/260);
+  S.rooms.forEach(r => {
+    const o = roomObjs[r.id];
+    const vis = S.floor === 0 || r.floor === S.floor;
+    const dim = S.floor !== 0 && r.floor > S.floor;   // lantai di atas yang dipilih disembunyikan
+    o.grp.visible = !dim;
+    const base = vis ? 1 : 0.25;
+    o.mat.opacity = (r.statusKey === 'off' ? 0.16 : 0.32) * base;
+    o.edges.material.opacity = 0.9 * base;
+    o.mat.emissiveIntensity = r.statusKey === 'waste' ? pulse : (S.sel === r ? 0.35 : 0.15);
+    o.lab.sp.visible = vis;
+    if (o.shownOcc !== r.occ){
+      const n = Math.min(9, Math.ceil(r.occ / Math.max(1, r.cap/9)));
+      o.people.forEach((m,i) => m.visible = i < (r.occ > 0 ? Math.max(1,n) : 0));
+      o.shownOcc = r.occ; drawLabel(o, r);
+    }
+  });
+  for (let f=1; f<=3; f++) roomObjs['slab'+f].forEach(m => { m.visible = !(S.floor !== 0 && f > S.floor); m.material.opacity = (S.floor===0||f===S.floor) ? 0.95 : 0.3; });
+  renderer.render(scene, camera);
+}
+
+/* ================= PANEL ================= */
+const dirty = {kpi:true, room:true, alerts:true, log:true};
+function renderKPI(){
+  const T = totals();
+  const kRp = $('#kRp'); const newRp = rp(T.rp);
+  if (kRp.textContent !== newRp){ kRp.textContent = newRp; }
+  $('#kKwh').textContent = nf(T.saved) + ' kWh';
+  $('#kCo2').textContent = nf(T.co2) + ' kg';
+  $('#kPct').textContent = nf(T.pct, 0) + '%';
+  $('#kWaste').textContent = T.waste;
+  const nWait = S.rooms.filter(r => r.statusKey === 'wait').length;
+  $('#kWait').textContent = nWait ? `+${nWait} dalam masa tunggu 15 mnt` : 'melewati masa tunggu 15 mnt';
+  $('#wasteBox').classList.toggle('zero', T.waste === 0);
+  $('#clock').textContent = fmtT(S.t);
+  $('#arClock').textContent = fmtT(S.t);
+}
+function renderChips(){
+  const box = $('#chips');
+  if (box.children.length){
+    box.querySelectorAll('[data-room]').forEach(b => { const r = room(b.dataset.room);
+      b.setAttribute('aria-pressed', S.sel === r); b.title = r.name + ': ' + LABEL[r.statusKey]; b.firstChild.style.background = CSS[r.statusKey]; });
+    return;
+  }
+  let h = '';
+  for (let f=3; f>=1; f--){
+    h += `<div class="flr">Lantai ${f}</div><div class="chips">`;
+    S.rooms.filter(r => r.floor === f).forEach(r => {
+      h += `<button class="chip num" data-room="${r.id}" aria-pressed="${S.sel===r}" title="${r.name}: ${LABEL[r.statusKey]}"><i style="background:${CSS[r.statusKey]}"></i>${r.id}</button>`;
+    });
+    h += '</div>';
+  }
+  $('#chips').innerHTML = h;
+}
+let roomKey = '';
+function renderRoom(force){
+  const r = S.sel;
+  const key = r ? [r.id, r.ac, r.sp, r.statusKey, r.manualUntil != null && S.t < r.manualUntil].join('|') : '';
+  if (!force && r && key === roomKey){ updateRoomValues(r); return; }
+  roomKey = key;
+  if (!r) { $('#roomDetail').innerHTML = '<p class="empty">Pilih ruangan di model 3D atau di daftar di atas untuk melihat detail dan mengendalikan AC.</p>'; return; }
+  const manual = r.manualUntil != null && S.t < r.manualUntil;
+  const emptyFor = r.occ === 0 && r.emptySince != null ? S.t - r.emptySince : 0;
+  const saved = Math.max(0, r.base - r.kwh);
+  const sessNow = r.sessions.find(s => S.t >= s.a && S.t < s.b);
+  const sched = sessNow ? `Jadwal ${fmtT(sessNow.a)}–${fmtT(sessNow.b)}` : (r.sessions.find(s => s.a > S.t) ? 'Jadwal berikutnya ' + fmtT(r.sessions.find(s => s.a > S.t).a) : 'Tidak ada jadwal lagi hari ini');
+  $('#roomDetail').innerHTML = `
+    <div class="room-head"><div><h2>R ${r.id} · ${r.name}</h2><div class="sub">Lantai ${r.floor} · kapasitas ${r.cap} · ${r.nAC} unit AC · ${sched}</div></div>
+      <span class="pill" style="background:${CSS[r.statusKey]}22;color:${CSS[r.statusKey]};border:1px solid ${CSS[r.statusKey]}66">${LABEL[r.statusKey]}</span></div>
+    <div class="cctv"><canvas id="cctv" width="400" height="210" aria-label="Ilustrasi kamera CCTV ruangan"></canvas></div>
+    <div class="privacy">Diproses di edge oleh VIANA. Yang dikirim ke dashboard hanya angka jumlah orang, tanpa wajah atau rekaman.</div>
+    <div class="facts num">
+      <div><span>Jumlah orang (VIANA)</span><b id="vOcc">${r.occ}</b> / ${r.cap}</div>
+      <div><span>Suhu ruangan</span><b id="vTemp">${nf(r.temp)} °C</b></div>
+      <div><span id="vStL">${r.occ === 0 ? 'Kosong sejak' : 'Status AC'}</span><b id="vSt">${stText(r)}</b></div>
+      <div><span>Dihemat hari ini</span><b id="vSave">${nf(saved,2)} kWh · ${rp(saved*TARIF)}</b></div>
+    </div>
+    <h4>Kendali jarak jauh</h4>
+    <div class="ctrl">
+      <button class="btn ${r.ac ? 'danger' : 'primary'}" id="acToggle">${r.ac ? 'Matikan AC' : 'Nyalakan AC'}</button>
+      <div class="sp" role="group" aria-label="Setpoint suhu"><button id="spDown" aria-label="Turunkan suhu" ${r.ac?'':'disabled'}>−</button><b class="num">${r.sp} °C</b><button id="spUp" aria-label="Naikkan suhu" ${r.ac?'':'disabled'}>+</button></div>
+      ${manual ? '<button class="btn small" id="backAuto">Kembalikan ke otomatis</button>' : ''}
+    </div>
+    <div class="hold">${manual ? 'Kendali manual operator aktif sampai ' + fmtT(r.manualUntil) + '. Aturan otomatis ditahan.' : ''}</div>`;
+  $('#acToggle').onclick = () => { r.manualUntil = S.t + 30; pushLog('U', r.id, 'perintah manual operator dari dashboard'); setAC(r, !r.ac, 'manual operator'); if (r.pendingAlert) resolveAlert(r.pendingAlert, 'Ditangani manual operator'); r.statusKey = statusOf(r); mark3D(r); renderAll(); };
+  const sp = d => { r.manualUntil = S.t + 30; setSP(r, Math.max(20, Math.min(28, r.sp + d)), 'manual operator'); renderAll(); };
+  const dn = $('#spDown'), up = $('#spUp'); if (dn) dn.onclick = () => sp(-1); if (up) up.onclick = () => sp(1);
+  const ba = $('#backAuto'); if (ba) ba.onclick = () => { r.manualUntil = null; pushLog('U', r.id, 'kembali ke mode otomatis'); renderAll(); };
+  drawCCTV();
+}
+function stText(r){
+  return r.occ === 0 && r.emptySince != null ? fmtT(r.emptySince) + ' (' + (S.t - r.emptySince) + ' mnt)' : (r.ac ? 'Menyala ' + r.sp + ' °C' : 'Mati');
+}
+function updateRoomValues(r){
+  const set = (id, v) => { const el = document.getElementById(id); if (el && el.textContent !== v) el.textContent = v; };
+  const saved = Math.max(0, r.base - r.kwh);
+  set('vOcc', String(r.occ)); set('vTemp', nf(r.temp) + ' °C');
+  set('vStL', r.occ === 0 ? 'Kosong sejak' : 'Status AC'); set('vSt', stText(r));
+  set('vSave', nf(saved,2) + ' kWh · ' + rp(saved*TARIF));
+  drawCCTV();
+}
+function drawCCTV(){
+  const cv = $('#cctv'); if (!cv || !S.sel) return;
+  const r = S.sel, g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  g.fillStyle = '#20262d'; g.fillRect(0,0,W,H);
+  // lantai perspektif
+  g.fillStyle = '#3a4048'; g.beginPath(); g.moveTo(40,70); g.lineTo(W-40,70); g.lineTo(W,H); g.lineTo(0,H); g.closePath(); g.fill();
+  g.fillStyle = '#2b3138'; g.fillRect(40, 18, W-80, 52);
+  g.fillStyle = '#4a5f4a'; g.fillRect(W/2-60, 26, 120, 34); // papan tulis
+  // AC
+  g.fillStyle = r.ac ? '#e6ebf0' : '#9aa3ad'; g.fillRect(W-120, 22, 64, 16);
+  g.fillStyle = r.ac ? '#3cff8f' : '#555'; g.fillRect(W-66, 32, 6, 3);
+  // meja
+  g.fillStyle = '#6b5a45';
+  for (let row=0; row<3; row++) for (let c=0; c<5; c++){ const y = 92 + row*38, s = 0.75 + row*0.18; const x = W/2 + (c-2)*(70*s); g.fillRect(x-22*s, y, 44*s, 8*s); }
+  // siluet anonim
+  const pr = rng(r.floor*100 + r.idx); const n = Math.min(15, r.occ);
+  const seats = []; for (let row=0; row<3; row++) for (let c=0; c<5; c++) seats.push([row,c]);
+  seats.sort(() => pr() - 0.5);
+  g.save(); g.filter = 'blur(2.5px)';
+  const boxes = [];
+  for (let i=0; i<n; i++){
+    const [row,c] = seats[i]; const s = 0.75 + row*0.18; const x = W/2 + (c-2)*(70*s), y = 92 + row*38;
+    g.fillStyle = '#c9cfd6'; g.beginPath(); g.ellipse(x, y-14*s, 11*s, 16*s, 0, 0, Math.PI*2); g.fill();
+    g.beginPath(); g.arc(x, y-34*s, 8*s, 0, Math.PI*2); g.fill();
+    boxes.push([x-15*s, y-45*s, 30*s, 46*s, s]);
+  }
+  g.restore();
+  g.lineWidth = 2; g.font = 'bold 11px Consolas, monospace';
+  boxes.forEach(([x,y,w,h], i) => { g.strokeStyle = '#2BB673'; g.strokeRect(x,y,w,h); g.fillStyle = '#2BB673'; g.fillText('person ' + (0.86 + ((i*37)%12)/100).toFixed(2), x, y-3); });
+  // HUD
+  g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0,0,W,20); g.fillRect(0,H-22,W,22);
+  g.fillStyle = '#fff'; g.font = 'bold 12px Consolas, monospace';
+  g.fillText(`CAM-${r.id} · RTSP · ${fmtT(S.t)}`, 8, 14);
+  g.fillStyle = '#E5484D'; g.fillText('● REC', W-58, 14);
+  g.fillStyle = '#fff'; g.fillText(`VIANA Object Count: ${r.occ} orang${r.occ > 15 ? ' (15 ditampilkan)' : ''}`, 8, H-7);
+}
+function renderAlerts(){
+  const pend = S.alerts.filter(a => a.state === 'pending').length;
+  $('#alertBadge').textContent = pend ? pend : '';
+  if (!S.alerts.length){ $('#alertList').innerHTML = '<p class="empty">Belum ada peringatan. Peringatan muncul saat ruangan kosong lebih dari 15 menit tetapi AC masih menyala.</p>'; return; }
+  $('#alertList').innerHTML = S.alerts.slice(0, 30).map(a => `
+    <div class="alert ${a.state}">
+      <div class="t num">${fmtT(a.t)} · R ${a.room} · ${a.state === 'pending' ? 'Butuh keputusan operator' : (a.kind === 'info' ? 'Tindakan otomatis' : 'Selesai')}</div>
+      <div>${a.msg}</div>
+      ${a.note ? `<div class="t">${a.note}</div>` : ''}
+      ${a.state === 'pending' ? `<div class="acts"><button class="btn small danger" data-act="off" data-id="${a.id}">Matikan AC</button><button class="btn small" data-act="hold" data-id="${a.id}">Tunda 30 menit</button><button class="btn small" data-act="see" data-id="${a.id}">Lihat ruangan</button></div>` : ''}
+    </div>`).join('');
+}
+function renderLog(){
+  $('#pipeLog').innerHTML = S.log.slice(0, 80).map(l => `<div class="${l.kind}"><span class="num">${fmtT(l.t)}</span> [${{S:'SENSE',U:'UNDERSTAND',A:'ACT'}[l.kind]}] R ${l.room} · ${l.msg}</div>`).join('') || '<p class="empty">Log kosong. Jalankan simulasi untuk melihat aliran data.</p>';
+}
+function renderFlow(now){
+  const hot = now < (S.flowHotUntil||0) ? S.flowHot : null;
+  ['S','U','A'].forEach(k => $('#f'+k).classList.toggle('hot', hot === k));
+}
+function renderReport(){
+  const cv = $('#chart'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  g.clearRect(0,0,W,H);
+  const hrs = Object.keys(S.hourly).map(Number).filter(h => h*60 < S.t || h === 7);
+  const raw = Math.max(5, ...hrs.map(h => S.hourly[h].base)) * 1.1;
+  const stepV = [1,2,2.5,5,10,20,25,50].find(s => s*4 >= raw) || Math.ceil(raw/4); const max = stepV*4;
+  const L = 34, B = H-22, T = 10, w = (W-L-8)/hrs.length;
+  g.strokeStyle = '#2A3646'; g.fillStyle = '#93A1B3'; g.font = '10px Segoe UI'; g.lineWidth = 1;
+  for (let i=0; i<=4; i++){ const y = B - (B-T)*i/4; g.beginPath(); g.moveTo(L,y); g.lineTo(W-6,y); g.stroke(); g.fillText(String(+(stepV*i).toFixed(1)).replace('.',','), 4, y+3); }
+  hrs.forEach((h,i) => {
+    const x = L + i*w; const hb = S.hourly[h].base/max*(B-T), ha = S.hourly[h].act/max*(B-T);
+    g.fillStyle = '#5B6472'; g.fillRect(x+3, B-hb, w/2-4, hb);
+    g.fillStyle = '#7B4FB8'; g.fillRect(x+w/2, B-ha, w/2-4, ha);
+    if (i % 2 === 0 || hrs.length <= 12){ g.fillStyle = '#93A1B3'; g.fillText(String(h).padStart(2,'0'), x+w/2-6, H-8); }
+  });
+  g.fillStyle = '#5B6472'; g.fillRect(W-170, 4, 9, 9); g.fillStyle = '#c9d3df'; g.fillText('Tanpa sistem', W-157, 12);
+  g.fillStyle = '#7B4FB8'; g.fillRect(W-90, 4, 9, 9); g.fillStyle = '#c9d3df'; g.fillText('EnergyTwin', W-77, 12);
+  const top = [...S.rooms].map(r => ({r, s: Math.max(0, r.base - r.kwh)})).sort((a,b) => b.s - a.s).slice(0, 6);
+  $('#topRooms').innerHTML = top.map(({r,s}) => `<tr><td>R ${r.id} ${r.name}</td><td class="r num">${nf(s,2)}</td><td class="r num">${rp(s*TARIF)}</td><td class="r num">${r.offs}×</td></tr>`).join('');
+  const T2 = totals();
+  $('#assume').textContent = `Sampai ${fmtT(S.t)}: tanpa sistem ${nf(T2.base,2)} kWh, dengan EnergyTwin ${nf(T2.act,2)} kWh, selisih ${nf(Math.round(T2.base*100)/100 - Math.round(T2.act*100)/100, 2)} kWh. Jika pola hari ini berulang 22 hari kerja: ±${rp(T2.rp*22)} per bulan untuk gedung ini. Asumsi: AC 1 PK 0,8 kW, tarif P-1 Rp1.699,53/kWh, faktor emisi 0,87 kg CO₂/kWh. Data simulasi.`;
+}
+function renderAll(){
+  renderKPI(); renderChips(); renderRoom(true); renderAlerts(); renderLog();
+  if ($('#pane-report').classList.contains('on')) renderReport();
+  dirty.kpi = dirty.room = dirty.alerts = dirty.log = false;
+}
+function selectRoom(id, focus){
+  const prev = S.sel; S.sel = S.rooms.find(r => r.id === id) || null;
+  if (prev) mark3D(prev); if (S.sel) mark3D(S.sel);
+  if (S.sel && S.floor !== 0 && S.sel.floor !== S.floor) setFloor(S.sel.floor);
+  if (focus && S.sel) focusRoom(S.sel);
+  showTab('room'); renderAll();
+}
+function showTab(name){
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + name));
+  if (name === 'report') renderReport();
+}
+function setFloor(f){
+  S.floor = f;
+  document.querySelectorAll('#floorSeg button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.floor === f));
+  if (f === 0) goHome(); else tweenCam([26, (f-1)*FH + 26, 30], [0, (f-1)*FH, 0], 1100);
+}
+function syncSpeed(){ document.querySelectorAll('#speedSeg button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.speed === S.speed)); }
+function setMode(m){
+  S.mode = m; document.querySelectorAll('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
+  pushLog('U', '-', 'mode kendali: ' + (m === 'auto' ? 'otomatis' : 'konfirmasi operator')); renderAll();
+}
+function exportCSV(){
+  const rows = [['Ruang','Nama','Lantai','kWh tanpa sistem','kWh EnergyTwin','kWh hemat','Rupiah hemat','AC dimatikan oleh sistem']];
+  S.rooms.forEach(r => rows.push([r.id, r.name, r.floor, r.base.toFixed(2), r.kwh.toFixed(2), Math.max(0,r.base-r.kwh).toFixed(2), Math.round(Math.max(0,r.base-r.kwh)*TARIF), r.offs]));
+  rows.push([]); rows.push(['Log kejadian']); rows.push(['Waktu','Lapisan','Ruang','Pesan']);
+  [...S.log].reverse().forEach(l => rows.push([fmtT(l.t), {S:'SENSE',U:'UNDERSTAND',A:'ACT'}[l.kind], l.room, l.msg]));
+  const csv = '\ufeff' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g,'""')}"`).join(';')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
+  a.download = `laporan_energytwin_${fmtT(S.t).replace(':','')}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/* ================= AR (HP) ================= */
+let arFloor = 2, arStream = null, arOn = false;
+function drawAR(){
+  if (!arOn) return;
+  const cv = $('#arCanvas'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  g.clearRect(0,0,W,H);
+  if (!arStream){
+    // ilustrasi koridor (dipakai jika kamera tidak tersedia)
+    const grd = g.createLinearGradient(0,0,0,H); grd.addColorStop(0,'#2c333c'); grd.addColorStop(1,'#14181d'); g.fillStyle = grd; g.fillRect(0,0,W,H);
+    g.strokeStyle = '#4a5360'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(0,H); g.lineTo(W/2-30,H*0.42); g.lineTo(W/2+30,H*0.42); g.lineTo(W,H); g.stroke();
+    g.beginPath(); g.moveTo(0,90); g.lineTo(W/2-30,H*0.36); g.lineTo(W/2+30,H*0.36); g.lineTo(W,90); g.stroke();
+  }
+  const rooms = S.rooms.filter(r => r.floor === arFloor);
+  const doors = [[0.16,0.70,1.0],[0.31,0.55,0.7],[0.41,0.47,0.5],[0.84,0.70,1.0],[0.69,0.55,0.7],[0.59,0.47,0.5]];
+  rooms.forEach((r,i) => {
+    const [fx, fy, s] = doors[i]; const x = fx*W, y = fy*H;
+    if (!arStream){ g.fillStyle = '#5a4a3a'; g.fillRect(x-14*s, y-40*s, 28*s, 70*s); }
+    const bw = 128*s+20, bh = 50*s+16, bx = Math.max(4, Math.min(W-bw-4, x - bw/2)), by = y - 40*s - bh - 8;
+    g.fillStyle = 'rgba(10,14,20,.85)'; roundRect(g, bx, by, bw, bh, 8); g.fill();
+    g.fillStyle = CSS[r.statusKey]; roundRect(g, bx, by, 6, bh, 3); g.fill();
+    g.fillStyle = '#fff'; g.font = `bold ${Math.round(13*s+3)}px Segoe UI`; g.fillText('R ' + r.id, bx+12, by + 16*s + 6);
+    g.fillStyle = '#c9d3df'; g.font = `${Math.round(11*s+3)}px Segoe UI`;
+    g.fillText(`${r.occ} org · ${r.ac ? 'AC ' + r.sp + '°C' : 'AC off'}`, bx+12, by + 34*s + 8);
+    g.beginPath(); g.moveTo(x, by+bh); g.lineTo(x, y-40*s); g.strokeStyle = CSS[r.statusKey]; g.stroke();
+  });
+  g.fillStyle = 'rgba(10,14,20,.85)'; roundRect(g, 10, 60, W-20, 34, 8); g.fill();
+  g.fillStyle = '#fff'; g.font = '12px Segoe UI';
+  const w = rooms.filter(r => r.statusKey === 'waste').length;
+  g.fillText(`Lantai ${arFloor} · ${w ? w + ' ruang kosong dengan AC menyala' : 'tidak ada AC boros'}`, 20, 82);
+}
+async function openAR(){ $('#arModal').classList.add('on'); arOn = true; drawAR(); $('#arClose').focus(); }
+function closeAR(){ $('#arModal').classList.remove('on'); arOn = false; if (arStream){ arStream.getTracks().forEach(t => t.stop()); arStream = null; $('#arVideo').srcObject = null; } }
+async function useCam(){
+  try{
+    arStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}, audio:false});
+    const v = $('#arVideo'); v.srcObject = arStream; await v.play(); $('#arCam').textContent = 'Kamera aktif';
+  }catch(e){ $('#arCam').textContent = 'Kamera tidak tersedia'; arStream = null; }
+}
+
+/* ================= DEMO PITCH (berskenario) ================= */
+const STORY = [
+  {title:'Gedung dalam bentuk 3D Digital Twin', text:'Ini Gedung Kuliah A: 3 lantai, 18 ruangan. Setiap kotak adalah ruangan, warnanya status ruangan secara real-time. Datanya berasal dari CCTV yang sudah terpasang, dibaca oleh VIANA.',
+   run(){ resetState(); jumpTo(630); S.speed = 0; syncSpeed(); setMode('auto'); setFloor(0); goHome(); selectRoom('2.03', false); renderAll(); }},
+  {title:'Kuliah selesai lebih cepat', text:'Di R 2.03 kuliah bubar 40 menit lebih awal. Modul Object Count VIANA melihat jumlah orang turun sampai nol. Tidak perlu sensor baru di ruangan.',
+   run(){ const r = room('2.03'); selectRoom('2.03', true); r.force = Math.max(r.occ, 25); let n = r.force; const iv = setInterval(() => { n = Math.max(0, n - 4); r.force = n; stepRoom(r, S.t, true); mark3D(r); renderAll(); if (!n) clearInterval(iv); }, 350); }},
+  {title:'Ruangan kosong, AC masih menyala', text:'Warna berubah kuning: masa tunggu 15 menit, supaya AC tidak langsung mati saat orang hanya keluar sebentar. Tanpa sistem, AC di ruangan ini terus menyala sampai ada yang ingat mematikannya.',
+   run(){ const r = room('2.03'); r.force = 0; S.speed = 0; syncSpeed(); fast(14, 70); }},
+  {title:'Energy Rule Engine bertindak', text:'Setelah 15 menit kosong, sistem mengirim perintah MQTT ke IR blaster dan AC mati. Ini lapisan baru yang kami tambahkan pada arsitektur VIANA: dari Sense dan Understand menjadi Act yang benar-benar mengendalikan.',
+   run(){ fast(3, 220, () => { showTab('pipe'); }); }},
+  {title:'Penghematan langsung terhitung', text:'Panel kanan atas mencatat kWh, rupiah, dan CO₂ yang dihemat dibandingkan kondisi tanpa sistem. Angka inilah yang menjadi dasar model bisnis bagi hasil penghematan.',
+   run(){ showTab('room'); $('#kgKwh').classList.remove('flash'); void $('#kgKwh').offsetWidth; $('#kgKwh').classList.add('flash'); S.speed = 5; syncSpeed(); }},
+  {title:'Operator tetap memegang kendali', text:'Pada mode Konfirmasi, sistem meminta persetujuan operator di ruang kontrol. Operator bisa mematikan AC dari jarak jauh atau menunda jika ruangan akan dipakai lagi.',
+   run(){ S.speed = 0; syncSpeed(); setMode('confirm'); const r = room('3.02'); r.force = 0; r.manualUntil = null; if (!r.ac){ r.ac = true; r.sp = 24; } r.emptySince = S.t - GRACE; stepRoom(r, S.t, true); mark3D(r); selectRoom('3.02', true); showTab('alerts'); renderAll(); }},
+  {title:'Mode AR untuk petugas lapangan', text:'Petugas gedung cukup mengarahkan kamera HP ke koridor untuk melihat status setiap ruangan: jumlah orang dan status AC, tanpa membuka dashboard.',
+   run(){ const r = room('3.02'); if (r.pendingAlert) operatorAct(r.pendingAlert, 'off'); arFloor = 3; openAR(); }},
+  {title:'Laporan akhir hari', text:'Di akhir hari, laporan penghematan per ruangan siap diunduh sebagai bukti pelaksanaan program hemat energi. Satu CCTV, dua manfaat: keamanan dan efisiensi energi.',
+   run(){ closeAR(); S.rooms.forEach(r => r.force = null); setMode('auto'); fast(Math.max(0, 1020 - S.t), 0, () => { showTab('report'); selectRoom('2.03', false); showTab('report'); goHome(); }); }},
+];
+function room(id){ return S.rooms.find(r => r.id === id); }
+function jumpTo(t){ while (S.t < t) tick(); S.rooms.forEach(mark3D); renderAll(); }
+function fast(mins, delay, done){
+  let k = 0; const step = () => { if (k >= mins){ renderAll(); done && done(); return; } tick(); k++; if (delay){ renderAll(); setTimeout(step, delay); } else step(); };
+  if (!delay){ for (; k < mins; k++) tick(); renderAll(); done && done(); } else step();
+}
+function storyGo(i){
+  if (i >= STORY.length){ storyExit(); return; }
+  S.story = i; const st = STORY[i];
+  $('#story').classList.add('on'); $('#stTitle').textContent = st.title; $('#stText').textContent = st.text;
+  $('#stStep').textContent = `${i+1}/${STORY.length}`; $('#stBar').style.width = ((i+1)/STORY.length*100) + '%';
+  $('#stNext').textContent = i === STORY.length-1 ? 'Selesai' : 'Lanjut →';
+  $('#stExit').style.display = i === STORY.length-1 ? 'none' : '';
+  st.run();
+  S.story = i; // run() bisa memanggil resetState() yang mengosongkan S.story
+}
+function storyExit(){ S.story = -1; $('#story').classList.remove('on'); closeAR(); S.rooms.forEach(r => r.force = null); }
+
+/* ================= EVENT ================= */
+document.querySelectorAll('#speedSeg button').forEach(b => b.onclick = () => { S.speed = +b.dataset.speed; if (S.t >= DAY_END && S.speed) { resetState(); S.speed = +b.dataset.speed; S.rooms.forEach(mark3D); renderAll(); } syncSpeed(); });
+document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+document.querySelectorAll('#floorSeg button').forEach(b => b.onclick = () => setFloor(+b.dataset.floor));
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+document.querySelectorAll('[data-arf]').forEach(b => b.onclick = () => { arFloor = +b.dataset.arf; drawAR(); });
+$('#chips').addEventListener('click', e => { const b = e.target.closest('[data-room]'); if (b) selectRoom(b.dataset.room, true); });
+$('#alertList').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b) return; const id = +b.dataset.id;
+  if (b.dataset.act === 'see'){ const a = S.alerts.find(x => x.id === id); selectRoom(a.room, true); } else operatorAct(id, b.dataset.act); });
+$('#btnHome').onclick = () => { setFloor(0); };
+$('#btnCsv').onclick = exportCSV;
+$('#btnReset').onclick = () => { resetState(); S.rooms.forEach(mark3D); syncSpeed(); setMode('auto'); renderAll(); };
+$('#btnAR').onclick = openAR; $('#arClose').onclick = closeAR; $('#arCam').onclick = useCam;
+$('#btnAbout').onclick = () => { $('#aboutModal').classList.add('on'); $('#aboutClose').focus(); };
+$('#aboutClose').onclick = () => $('#aboutModal').classList.remove('on');
+$('#btnStory').onclick = () => storyGo(0);
+$('#stNext').onclick = () => storyGo(S.story + 1);
+$('#stExit').onclick = storyExit;
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape'){ closeAR(); $('#aboutModal').classList.remove('on'); if (S.story >= 0) storyExit(); }
+  if ((e.key === 'ArrowRight' || e.key === ' ') && S.story >= 0 && !/INPUT|SELECT/.test(e.target.tagName)){ e.preventDefault(); storyGo(S.story + 1); }
+  if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey){ S.speed = S.speed ? 0 : 1; syncSpeed(); }
+});
+
+/* ================= LOOP ================= */
+resetState();
+try { init3D(); } catch (err) { $('#fallback').style.display = 'flex'; console.warn('3D nonaktif:', err.message); }
+renderAll();
+let last = performance.now(), lastCctv = 0, lastPanel = 0;
+function loop(now){
+  const dt = Math.min(0.25, (now - last)/1000); last = now;
+  if (S.speed > 0){
+    S.acc += dt * S.speed;
+    while (S.acc >= 1){ S.acc -= 1; tick(); }
+  }
+  if (now - lastPanel > 250){
+    lastPanel = now;
+    if (dirty.kpi) renderKPI();
+    if (dirty.room){ renderChips(); renderRoom(); dirty.room = false; }
+    else if (now - lastCctv > 1000){ lastCctv = now; renderRoom(); }
+    if (dirty.alerts){ renderAlerts(); dirty.alerts = false; }
+    if (dirty.log){ renderLog(); dirty.log = false; }
+    if ($('#pane-report').classList.contains('on') && S.speed > 0) renderReport();
+    dirty.kpi = false; drawAR();
+  }
+  renderFlow(now);
+  if (!document.hidden) update3D(now);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
